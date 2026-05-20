@@ -1,0 +1,54 @@
+/* Global layout and typography for NUTRIVA browser view */
+:root {
+  font-size: 16px;
+}
+
+html,
+body,
+#root {
+  min-height: 100vh;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: #0a0e17;
+  color: #ffffff;
+  font-family: "Cairo", sans-serif;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  margin: 0 auto;
+}
+
+button {
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+  border-radius: 1rem;
+  font-size: 1rem;
+}
+
+input,
+textarea,
+select {
+  font-size: 1rem;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-size: 1.5rem;
+}
+
+p,
+label,
+span {
+  font-size: 1rem;
+}

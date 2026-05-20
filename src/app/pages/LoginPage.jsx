@@ -1,0 +1,316 @@
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Mail, Lock, Eye, EyeOff, Leaf, User } from "lucide-react";
+import { useApp } from "../context/AppContext";
+import { useAuth } from "../../hooks/useAuth";
+
+export default function LoginPage() {
+  const {
+    setIsLoggedIn,
+    setCurrentPage,
+    setOnboardingComplete,
+    setUserProfile,
+    userProfile,
+  } = useApp();
+  const { signIn, signUp } = useAuth();
+
+  const [activeTab, setActiveTab] = useState("login");
+  const [showPass, setShowPass] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [errors, setErrors] = useState({});
+
+  function validateLogin() {
+    const e = {};
+    if (!loginEmail || !loginEmail.includes("@"))
+      e.loginEmail = "أدخل بريد إلكتروني صحيح";
+    if (!loginPassword) e.loginPassword = "كلمة المرور مطلوبة";
+    return e;
+  }
+
+  function validateRegister() {
+    const e = {};
+    if (!name || name.trim().length < 2)
+      e.name = "الاسم مطلوب (حرفان على الأقل)";
+    if (!email || !email.includes("@")) e.email = "أدخل بريد إلكتروني صحيح";
+    if (!password || password.length < 8)
+      e.password = "كلمة المرور 8 أحرف على الأقل";
+    if (!confirmPassword) e.confirmPassword = "تأكيد كلمة المرور مطلوب";
+    else if (password !== confirmPassword)
+      e.confirmPassword = "كلمتا المرور غير متطابقتين";
+    return e;
+  }
+
+  async function handleLogin() {
+    const e = validateLogin();
+    if (Object.keys(e).length > 0) {
+      setErrors(e);
+      return;
+    }
+    setErrors({});
+    setLoading(true);
+    const { error } = await signIn(loginEmail, loginPassword);
+    if (error) {
+      setErrors({ loginEmail: "الإيميل أو كلمة المرور خطأ" });
+    } else {
+      setIsLoggedIn(true);
+      setOnboardingComplete(false);
+      setCurrentPage("onboarding");
+    }
+    setLoading(false);
+  }
+
+  async function handleRegister() {
+    const e = validateRegister();
+    if (Object.keys(e).length > 0) {
+      setErrors(e);
+      return;
+    }
+    setErrors({});
+    setLoading(true);
+    const { error } = await signUp(email, password, name);
+    if (error) {
+      setErrors({ email: error.message });
+    } else {
+      setUserProfile({
+        ...userProfile,
+        name: name.trim(),
+        email: email.trim(),
+      });
+      setIsLoggedIn(true);
+      setOnboardingComplete(false);
+      setCurrentPage("onboarding");
+    }
+    setLoading(false);
+  }
+
+  function ErrorMsg({ field }) {
+    if (!errors[field]) return null;
+    return (
+      <motion.p
+        initial={{ opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="text-[#FF6B6B] text-xs mt-1 text-right"
+      >
+        {errors[field]}
+      </motion.p>
+    );
+  }
+
+  return (
+    <div
+      className="min-h-screen flex flex-col items-center justify-center px-6 relative overflow-hidden bg-[#0A0E17]"
+      style={{ fontFamily: "Cairo, sans-serif" }}
+    >
+      <div
+        className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full opacity-10"
+        style={{
+          background: "radial-gradient(circle, #00E676, transparent)",
+          top: "-100px",
+        }}
+      />
+
+      <motion.div
+        initial={{ opacity: 0, y: -30 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col items-center mb-8"
+      >
+        <div
+          className="w-20 h-20 rounded-2xl flex items-center justify-center mb-4"
+          style={{
+            background: "linear-gradient(135deg, #00E676, #00BFA5)",
+            boxShadow: "0 0 30px rgba(0,230,118,0.4)",
+          }}
+        >
+          <Leaf size={36} color="#0A0E17" strokeWidth={2.5} />
+        </div>
+        <h1 className="text-[#00E676] text-4xl font-extrabold">NUTRIVA</h1>
+        <p className="text-gray-500 mt-1">خطط وجباتك الصحية بذكاء</p>
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-sm rounded-3xl p-6 bg-[#1A1F2E]/90 backdrop-blur-xl border border-[#00E676]/20"
+      >
+        <div className="flex bg-[#0A0E17] rounded-2xl p-1 mb-6">
+          <button
+            onClick={() => {
+              setActiveTab("login");
+              setErrors({});
+            }}
+            className={`flex-1 py-2.5 rounded-xl font-bold transition ${activeTab === "login" ? "bg-[#00E676] text-black" : "text-gray-500"}`}
+          >
+            تسجيل دخول
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab("register");
+              setErrors({});
+            }}
+            className={`flex-1 py-2.5 rounded-xl font-bold transition ${activeTab === "register" ? "bg-[#00E676] text-black" : "text-gray-500"}`}
+          >
+            حساب جديد
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <AnimatePresence>
+            {activeTab === "register" && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="relative mb-3">
+                  <User
+                    size={18}
+                    className="absolute right-4 top-1/2 -translate-y-1/2"
+                    color={errors.name ? "#FF6B6B" : "#6B7280"}
+                  />
+                  <input
+                    type="text"
+                    placeholder="الاسم الكامل"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                    style={{
+                      borderColor: errors.name
+                        ? "#FF6B6B"
+                        : "rgba(255,255,255,0.08)",
+                    }}
+                  />
+                </div>
+                <ErrorMsg field="name" />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div>
+            <div className="relative">
+              <Mail
+                size={18}
+                className="absolute right-4 top-1/2 -translate-y-1/2"
+                color={errors.loginEmail ? "#FF6B6B" : "#6B7280"}
+              />
+              <input
+                type="email"
+                placeholder="البريد الإلكتروني"
+                value={activeTab === "login" ? loginEmail : email}
+                onChange={(e) =>
+                  activeTab === "login"
+                    ? setLoginEmail(e.target.value)
+                    : setEmail(e.target.value)
+                }
+                className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                style={{
+                  borderColor:
+                    (activeTab === "login" && errors.loginEmail) ||
+                    (activeTab === "register" && errors.email)
+                      ? "#FF6B6B"
+                      : "rgba(255,255,255,0.08)",
+                }}
+              />
+            </div>
+            <ErrorMsg field={activeTab === "login" ? "loginEmail" : "email"} />
+          </div>
+
+          <div>
+            <div className="relative">
+              <Lock
+                size={18}
+                className="absolute right-4 top-1/2 -translate-y-1/2"
+                color={
+                  (activeTab === "login" && errors.loginPassword) ||
+                  (activeTab === "register" && errors.password)
+                    ? "#FF6B6B"
+                    : "#6B7280"
+                }
+              />
+              <input
+                type={showPass ? "text" : "password"}
+                placeholder="كلمة المرور"
+                value={activeTab === "login" ? loginPassword : password}
+                onChange={(e) =>
+                  activeTab === "login"
+                    ? setLoginPassword(e.target.value)
+                    : setPassword(e.target.value)
+                }
+                className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                style={{
+                  borderColor:
+                    (activeTab === "login" && errors.loginPassword) ||
+                    (activeTab === "register" && errors.password)
+                      ? "#FF6B6B"
+                      : "rgba(255,255,255,0.08)",
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+              >
+                {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            <ErrorMsg
+              field={activeTab === "login" ? "loginPassword" : "password"}
+            />
+          </div>
+
+          {activeTab === "register" && (
+            <div>
+              <div className="relative">
+                <Lock
+                  size={18}
+                  className="absolute right-4 top-1/2 -translate-y-1/2"
+                  color={errors.confirmPassword ? "#FF6B6B" : "#6B7280"}
+                />
+                <input
+                  type={showConfirm ? "text" : "password"}
+                  placeholder="تأكيد كلمة المرور"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                  style={{
+                    borderColor: errors.confirmPassword
+                      ? "#FF6B6B"
+                      : "rgba(255,255,255,0.08)",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm(!showConfirm)}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                >
+                  {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              <ErrorMsg field="confirmPassword" />
+            </div>
+          )}
+
+          <button
+            onClick={activeTab === "login" ? handleLogin : handleRegister}
+            disabled={loading}
+            className="w-full py-3.5 mt-2 rounded-2xl font-bold bg-[#00E676] text-black transition disabled:opacity-50"
+          >
+            {loading
+              ? "جاري المعالجة..."
+              : activeTab === "login"
+                ? "تسجيل الدخول"
+                : "إنشاء حساب"}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
