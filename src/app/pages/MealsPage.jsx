@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../../hooks/useAuth";
+import { supabase } from "../../api/supabase";
 import { generateMealPlan } from "../../api/aiAgent";
 
 const allergyIngredientMap = {
@@ -1587,10 +1588,24 @@ export default function MealsPage() {
     setTimeout(() => setToast({ visible: false, message: "" }), 2500);
   };
 
-  const handleLog = (meal) => {
-    if (loggedMeals.includes(meal.id)) {
+  const handleLog = async (meal) => {
+    if (!user) {
+      showToast("⚠️ يجب تسجيل الدخول أولاً");
+      return;
+    }
+
+    const isLogged = loggedMeals.includes(meal.id);
+    const today = new Date().toISOString().split("T")[0];
+
+    if (isLogged) {
       setLoggedMeals(loggedMeals.filter((id) => id !== meal.id));
       setConsumedCalories(Math.max(0, consumedCalories - meal.calories));
+      await supabase
+        .from("daily_tracking")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("meal_id", meal.id)
+        .eq("date", today);
     } else {
       setLoggedMeals([...loggedMeals, meal.id]);
       setConsumedCalories(consumedCalories + meal.calories);
@@ -1603,6 +1618,18 @@ export default function MealsPage() {
         quantity: 1,
       });
       showToast(`تمت إضافة ${meal.name} للسلة ✅`);
+      await supabase.from("daily_tracking").insert([
+        {
+          user_id: user.id,
+          meal_id: meal.id,
+          meal_name: meal.name,
+          date: today,
+          calories: meal.calories,
+          protein: meal.protein,
+          carbs: meal.carbs,
+          fats: meal.fats,
+        },
+      ]);
     }
   };
 
