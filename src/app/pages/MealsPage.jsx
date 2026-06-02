@@ -1613,7 +1613,7 @@ export default function MealsPage() {
 
   const handleAIGenerate = async () => {
     if (!user) {
-      showToast("يجب تسجيل الدخول لتوليد خطة ذكاء اصطناعي");
+      showToast("⚠️ يجب تسجيل الدخول أولاً");
       return;
     }
 
