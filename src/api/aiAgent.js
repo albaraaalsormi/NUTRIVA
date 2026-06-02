@@ -1,129 +1,118 @@
-import { supabase } from './supabase'
 
-const OPENAI_API_KEY = import.meta.env.VITE_OPENAI_API_KEY
+import { supabase } from "./supabase";
 
-// قائمة وجبات سابقة لتجنب التكرار
-const usedMeals = []
+const OPENAI_API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
 
-function generateUniquePrompt(mealTime, macros, allergies, dislikes, goal) {
-  const previousMeals = usedMeals.slice(-10).join('، ')
-  
-  return `أنت شيف محترف وأخصائي تغذية سعودي. ولّد وجبة ${mealTime} عربية صحية ومبتكرة.
+export async function generateMealPlan(userId, userProfile) {
+  const {
+    allergies,
+    dislikes,
+    goal,
+    dailyCalories,
+    dailyProtein,
+    dailyCarbs,
+    dailyFats,
+  } = userProfile;
 
-🍽️ نوع الوجبة: ${mealTime}
-📊 القيم الغذائية:
-- السعرات: ${macros.calories} سعرة (±10%)
-- البروتين: ${macros.protein} جرام (±5g)
-- الكربوهيدرات: ${macros.carbs} جرام (±5g)
-- الدهون: ${macros.fats} جرام (±3g)
+  const mealTimes = [
+    { name: "فطور", ratio: 0.25 },
+    { name: "غداء", ratio: 0.3 },
+    { name: "عشاء", ratio: 0.25 },
+    { name: "وجبة خفيفة 1", ratio: 0.1 },
+    { name: "وجبة خفيفة 2", ratio: 0.1 },
+  ];
 
-🚫 ممنوع (حساسيات): ${allergies?.join('، ') || 'لا يوجد'}
-❌ ممنوع (مكروهات): ${dislikes?.join('، ') || 'لا يوجد'}
-🎯 الهدف: ${goal}
+  const meals = [];
 
-🧠 تعليمات مهمة:
-1. الوجبة يجب أن تكون مناسبة لوقت ${mealTime}
-2. فطور = خفيف ومغذي (بيض، شوفان، فواكه، خبز...)
-3. غداء = مشبع ومتكامل (أرز، دجاج، لحم، خضروات...)
-4. عشاء = خفيف وسهل الهضم (سمك، سلطات، شوربات...)
-5. وجبة خفيفة = سناك صحي (مكسرات، فواكه، زبادي...)
-6. لا تكرر هذه الوجبات: ${previousMeals || 'لا يوجد'}
+  for (const meal of mealTimes) {
+    const targetCals = Math.round(dailyCalories * meal.ratio);
+    const targetProtein = Math.round(dailyProtein * meal.ratio);
+    const targetCarbs = Math.round(dailyCarbs * meal.ratio);
+    const targetFats = Math.round(dailyFats * meal.ratio);
 
-📝 أعد JSON فقط:
+    const prompt = `أنت شيف محترف وأخصائي تغذية. ولّد وجبة ${meal.name} عربية صحية.
+
+المتطلبات الغذائية:
+- السعرات: ${targetCals} سعرة (±10%)
+- البروتين: ${targetProtein} جرام (±5g)
+- الكربوهيدرات: ${targetCarbs} جرام (±5g)
+- الدهون: ${targetFats} جرام (±3g)
+
+🚫 ممنوع استخدام (حساسيات): ${allergies?.join("، ") || "لا يوجد"}
+❌ ممنوع استخدام (أكلات مكروهة): ${dislikes?.join("، ") || "لا يوجد"}
+🎯 الهدف: ${goal === "lose_fat" ? "خسارة دهون" : goal === "build_muscle" ? "زيادة عضلات" : "ثبات وزن"}
+
+📝 أعد الوجبة بصيغة JSON فقط:
 {
   "name": "اسم الوجبة بالعربية",
   "description": "وصف مختصر",
-  "ingredients": ["مكون - كمية"],
-  "instructions": "طريقة التحضير",
+  "ingredients": ["مكون 1 - كمية", "مكون 2 - كمية"],
+  "instructions": "طريقة التحضير في 3-4 خطوات",
   "calories": رقم,
   "protein": رقم,
   "carbs": رقم,
   "fats": رقم,
-  "tags": ["وسم"]
-}`
+  "tags": ["وسم1", "وسم2"]
 }
 
-export async function generateMealPlan(userId, userProfile) {
-  const { allergies = [], dislikes = [], goal, dailyCalories, dailyProtein, dailyCarbs, dailyFats } = userProfile
-
-  const mealTimes = [
-    { name: 'فطور', ratio: 0.25, time: 'breakfast' },
-    { name: 'غداء', ratio: 0.30, time: 'lunch' },
-    { name: 'عشاء', ratio: 0.25, time: 'dinner' },
-    { name: 'وجبة خفيفة 1', ratio: 0.10, time: 'snack1' },
-    { name: 'وجبة خفيفة 2', ratio: 0.10, time: 'snack2' },
-  ]
-
-  const meals = []
-  usedMeals.length = 0 // مسح الذاكرة المؤقتة
-
-  for (const meal of mealTimes) {
-    const macros = {
-      calories: Math.round(dailyCalories * meal.ratio),
-      protein: Math.round(dailyProtein * meal.ratio),
-      carbs: Math.round(dailyCarbs * meal.ratio),
-      fats: Math.round(dailyFats * meal.ratio),
-    }
-
-    const prompt = generateUniquePrompt(meal.name, macros, allergies, dislikes, goal)
+🧠 مهم: نوّع الوجبات. لا تكرر نفس الوصفات. استخدم مكونات مختلفة.`;
 
     try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${OPENAI_API_KEY}`
+      const response = await fetch(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${OPENAI_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "system",
+                content: "أنت شيف محترف وأخصائي تغذية. أجب بصيغة JSON فقط.",
+              },
+              { role: "user", content: prompt },
+            ],
+            temperature: 0.9,
+            max_tokens: 500,
+          }),
         },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: 'أنت شيف محترف. أجب بصيغة JSON فقط.' },
-            { role: 'user', content: prompt }
-          ],
-          temperature: 1.0,
-          max_tokens: 500
-        })
-      })
+      );
 
-      const data = await response.json()
-      const content = data.choices[0].message.content
-      const jsonMatch = content.match(/\{[\s\S]*\}/)
-      const mealData = JSON.parse(jsonMatch[0])
-
-      usedMeals.push(mealData.name)
+      const data = await response.json();
+      const content = data.choices[0].message.content;
+      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      const mealData = JSON.parse(jsonMatch[0]);
 
       meals.push({
         ...mealData,
-        meal_time: meal.time,
-        meal_date: new Date().toISOString().split('T')[0],
+        meal_time: meal.name,
         user_id: userId,
-        is_used: false,
-        created_at: new Date()
-      })
+        created_at: new Date(),
+      });
     } catch (error) {
-      console.error(`Error: ${meal.name}`, error)
+      console.error(`Error generating ${meal.name}:`, error);
       meals.push({
-        name: `${meal.name} صحي متنوع`,
-        description: 'وجبة احتياطية',
-        ingredients: ['مكونات موسمية طازجة'],
-        instructions: 'تحضير حسب الرغبة',
-        calories: macros.calories,
-        protein: macros.protein,
-        carbs: macros.carbs,
-        fats: macros.fats,
-        tags: ['صحي', 'متنوع'],
-        meal_time: meal.time,
-        meal_date: new Date().toISOString().split('T')[0],
+        name: `${meal.name} صحي`,
+        description: "وجبة احتياطية",
+        ingredients: ["مكونات طازجة"],
+        instructions: "تحضير حسب الرغبة",
+        calories: targetCals,
+        protein: targetProtein,
+        carbs: targetCarbs,
+        fats: targetFats,
+        tags: ["صحي"],
+        meal_time: meal.name,
         user_id: userId,
-        is_used: false,
-        created_at: new Date()
-      })
+        created_at: new Date(),
+      });
     }
   }
 
-  // حفظ في قاعدة البيانات
-  const { error } = await supabase.from('ai_generated_meals').insert(meals)
-  if (error) console.error('Error saving:', error)
+  const { error } = await supabase.from("ai_generated_meals").insert(meals);
+  if (error) console.error("Error saving meals:", error);
 
-  return meals
+  return meals;
 }
