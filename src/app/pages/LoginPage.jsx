@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Leaf, User } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../../hooks/useAuth";
+import { supabase } from "../../api/supabase";
 
 export default function LoginPage() {
   const {
@@ -56,10 +57,43 @@ export default function LoginPage() {
     }
     setErrors({});
     setLoading(true);
-    const { error } = await signIn(loginEmail, loginPassword);
+    const { data, error } = await signIn(loginEmail, loginPassword);
     if (error) {
       setErrors({ loginEmail: "الإيميل أو كلمة المرور خطأ" });
     } else {
+      const userId = data?.user?.id || data?.session?.user?.id;
+      if (userId) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", userId)
+          .single();
+        if (profile) {
+          setUserProfile({
+            ...userProfile,
+            name: profile.full_name || userProfile.name,
+            email: profile.email || userProfile.email,
+            phone: profile.phone || userProfile.phone,
+            age: profile.age || userProfile.age,
+            weight: profile.weight || userProfile.weight,
+            height: profile.height || userProfile.height,
+            activityLevel: profile.activity_level || userProfile.activityLevel,
+            goal: profile.goal || userProfile.goal,
+            calories: profile.daily_calories || userProfile.calories,
+            protein: profile.daily_protein || userProfile.protein,
+            carbs: profile.daily_carbs || userProfile.carbs,
+            fats: profile.daily_fats || userProfile.fats,
+            allergies: profile.allergies || userProfile.allergies,
+            customAllergy: profile.custom_allergy || userProfile.customAllergy,
+            chronicDiseases: profile.chronic_diseases
+              ? profile.chronic_diseases.split("، ").filter(Boolean)
+              : userProfile.chronicDiseases,
+            favoriteFoods: profile.favorite_foods || userProfile.favoriteFoods,
+            onboardingCompleted:
+              profile.onboarding_completed ?? userProfile.onboardingCompleted,
+          });
+        }
+      }
       setIsLoggedIn(true);
       setOnboardingComplete(false);
       setCurrentPage("onboarding");
@@ -75,10 +109,23 @@ export default function LoginPage() {
     }
     setErrors({});
     setLoading(true);
-    const { error } = await signUp(email, password, name);
+    const { data, error } = await signUp(email, password, name);
     if (error) {
       setErrors({ email: error.message });
     } else {
+      const userId = data?.user?.id || data?.session?.user?.id;
+      if (userId) {
+        await supabase.from("profiles").upsert(
+          {
+            id: userId,
+            full_name: name.trim(),
+            email: email.trim(),
+            phone: "",
+            onboarding_completed: false,
+          },
+          { onConflict: "id" },
+        );
+      }
       setUserProfile({
         ...userProfile,
         name: name.trim(),
@@ -199,7 +246,11 @@ export default function LoginPage() {
               <Mail
                 size={18}
                 className="absolute right-4 top-1/2 -translate-y-1/2"
-                color={errors.loginEmail ? "#FF6B6B" : "#6B7280"}
+                color={
+                  (activeTab === "login" ? errors.loginEmail : errors.email)
+                    ? "#FF6B6B"
+                    : "#6B7280"
+                }
               />
               <input
                 type="email"
@@ -212,11 +263,11 @@ export default function LoginPage() {
                 }
                 className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
                 style={{
-                  borderColor:
-                    (activeTab === "login" && errors.loginEmail) ||
-                    (activeTab === "register" && errors.email)
-                      ? "#FF6B6B"
-                      : "rgba(255,255,255,0.08)",
+                  borderColor: (
+                    activeTab === "login" ? errors.loginEmail : errors.email
+                  )
+                    ? "#FF6B6B"
+                    : "rgba(255,255,255,0.08)",
                 }}
               />
             </div>
@@ -229,8 +280,11 @@ export default function LoginPage() {
                 size={18}
                 className="absolute right-4 top-1/2 -translate-y-1/2"
                 color={
-                  (activeTab === "login" && errors.loginPassword) ||
-                  (activeTab === "register" && errors.password)
+                  (
+                    activeTab === "login"
+                      ? errors.loginPassword
+                      : errors.password
+                  )
                     ? "#FF6B6B"
                     : "#6B7280"
                 }
@@ -244,21 +298,27 @@ export default function LoginPage() {
                     ? setLoginPassword(e.target.value)
                     : setPassword(e.target.value)
                 }
-                className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                className="w-full py-3.5 pr-12 pl-12 rounded-xl bg-[#0A0E17] text-white border outline-none"
                 style={{
-                  borderColor:
-                    (activeTab === "login" && errors.loginPassword) ||
-                    (activeTab === "register" && errors.password)
-                      ? "#FF6B6B"
-                      : "rgba(255,255,255,0.08)",
+                  borderColor: (
+                    activeTab === "login"
+                      ? errors.loginPassword
+                      : errors.password
+                  )
+                    ? "#FF6B6B"
+                    : "rgba(255,255,255,0.08)",
                 }}
               />
               <button
                 type="button"
                 onClick={() => setShowPass(!showPass)}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute left-4 top-1/2 -translate-y-1/2"
               >
-                {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPass ? (
+                  <EyeOff size={18} color="#6B7280" />
+                ) : (
+                  <Eye size={18} color="#6B7280" />
+                )}
               </button>
             </div>
             <ErrorMsg
@@ -266,51 +326,68 @@ export default function LoginPage() {
             />
           </div>
 
-          {activeTab === "register" && (
-            <div>
-              <div className="relative">
-                <Lock
-                  size={18}
-                  className="absolute right-4 top-1/2 -translate-y-1/2"
-                  color={errors.confirmPassword ? "#FF6B6B" : "#6B7280"}
-                />
-                <input
-                  type={showConfirm ? "text" : "password"}
-                  placeholder="تأكيد كلمة المرور"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full py-3.5 pr-12 pl-4 rounded-xl bg-[#0A0E17] text-white border outline-none"
-                  style={{
-                    borderColor: errors.confirmPassword
-                      ? "#FF6B6B"
-                      : "rgba(255,255,255,0.08)",
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                >
-                  {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <ErrorMsg field="confirmPassword" />
-            </div>
-          )}
+          <AnimatePresence>
+            {activeTab === "register" && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="relative">
+                  <Lock
+                    size={18}
+                    className="absolute right-4 top-1/2 -translate-y-1/2"
+                    color={errors.confirmPassword ? "#FF6B6B" : "#6B7280"}
+                  />
+                  <input
+                    type={showConfirm ? "text" : "password"}
+                    placeholder="تأكيد كلمة المرور"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full py-3.5 pr-12 pl-12 rounded-xl bg-[#0A0E17] text-white border outline-none"
+                    style={{
+                      borderColor: errors.confirmPassword
+                        ? "#FF6B6B"
+                        : "rgba(255,255,255,0.08)",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm(!showConfirm)}
+                    className="absolute left-4 top-1/2 -translate-y-1/2"
+                  >
+                    {showConfirm ? (
+                      <EyeOff size={18} color="#6B7280" />
+                    ) : (
+                      <Eye size={18} color="#6B7280" />
+                    )}
+                  </button>
+                </div>
+                <ErrorMsg field="confirmPassword" />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.97 }}
             onClick={activeTab === "login" ? handleLogin : handleRegister}
             disabled={loading}
-            className="w-full py-3.5 mt-2 rounded-2xl font-bold bg-[#00E676] text-black transition disabled:opacity-50"
+            className="w-full py-4 rounded-2xl mt-1 font-extrabold text-lg bg-gradient-to-r from-[#00E676] to-[#00BFA5] text-black shadow-lg shadow-[#00E676]/25"
           >
             {loading
-              ? "جاري المعالجة..."
+              ? "جاري..."
               : activeTab === "login"
-                ? "تسجيل الدخول"
-                : "إنشاء حساب"}
-          </button>
+                ? "دخول →"
+                : "إنشاء الحساب →"}
+          </motion.button>
         </div>
       </motion.div>
+
+      <p className="mt-6 text-gray-500 text-sm">
+        بتسجيلك أنت توافق على{" "}
+        <span className="text-[#00E676]">شروط الاستخدام</span>
+      </p>
     </div>
   );
 }
