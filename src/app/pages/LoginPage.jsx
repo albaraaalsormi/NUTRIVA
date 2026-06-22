@@ -57,47 +57,57 @@ export default function LoginPage() {
     }
     setErrors({});
     setLoading(true);
-    const { data, error } = await signIn(loginEmail, loginPassword);
+    const normalizedEmail = loginEmail.trim();
+    const { data, error } = await signIn(normalizedEmail, loginPassword);
     if (error) {
-      setErrors({ loginEmail: "الإيميل أو كلمة المرور خطأ" });
-    } else {
-      const userId = data?.user?.id || data?.session?.user?.id;
-      if (userId) {
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", userId)
-          .single();
-        if (profile) {
-          setUserProfile({
-            ...userProfile,
-            name: profile.full_name || userProfile.name,
-            email: profile.email || userProfile.email,
-            phone: profile.phone || userProfile.phone,
-            age: profile.age || userProfile.age,
-            weight: profile.weight || userProfile.weight,
-            height: profile.height || userProfile.height,
-            activityLevel: profile.activity_level || userProfile.activityLevel,
-            goal: profile.goal || userProfile.goal,
-            calories: profile.daily_calories || userProfile.calories,
-            protein: profile.daily_protein || userProfile.protein,
-            carbs: profile.daily_carbs || userProfile.carbs,
-            fats: profile.daily_fats || userProfile.fats,
-            allergies: profile.allergies || userProfile.allergies,
-            customAllergy: profile.custom_allergy || userProfile.customAllergy,
-            chronicDiseases: profile.chronic_diseases
-              ? profile.chronic_diseases.split("، ").filter(Boolean)
-              : userProfile.chronicDiseases,
-            favoriteFoods: profile.favorite_foods || userProfile.favoriteFoods,
-            onboardingCompleted:
-              profile.onboarding_completed ?? userProfile.onboardingCompleted,
-          });
-        }
-      }
-      setIsLoggedIn(true);
-      setOnboardingComplete(false);
-      setCurrentPage("onboarding");
+      setErrors({
+        loginEmail: error.message || "الإيميل أو كلمة المرور خطأ",
+      });
+      setLoading(false);
+      return;
     }
+
+    const userId = data?.user?.id || data?.session?.user?.id;
+    if (!userId) {
+      setErrors({ loginEmail: "حدث خطأ أثناء تسجيل الدخول" });
+      setLoading(false);
+      return;
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+    if (profile) {
+      setUserProfile({
+        ...userProfile,
+        name: profile.full_name || userProfile.name,
+        email: profile.email || userProfile.email,
+        phone: profile.phone || userProfile.phone,
+        age: profile.age || userProfile.age,
+        weight: profile.weight || userProfile.weight,
+        height: profile.height || userProfile.height,
+        activityLevel: profile.activity_level || userProfile.activityLevel,
+        goal: profile.goal || userProfile.goal,
+        calories: profile.daily_calories || userProfile.calories,
+        protein: profile.daily_protein || userProfile.protein,
+        carbs: profile.daily_carbs || userProfile.carbs,
+        fats: profile.daily_fats || userProfile.fats,
+        allergies: profile.allergies || userProfile.allergies,
+        customAllergy: profile.custom_allergy || userProfile.customAllergy,
+        chronicDiseases: profile.chronic_diseases
+          ? profile.chronic_diseases.split("، ").filter(Boolean)
+          : userProfile.chronicDiseases,
+        favoriteFoods: profile.favorite_foods || userProfile.favoriteFoods,
+        onboardingCompleted:
+          profile.onboarding_completed ?? userProfile.onboardingCompleted,
+      });
+    }
+
+    setIsLoggedIn(true);
+    setOnboardingComplete(false);
+    setCurrentPage("onboarding");
     setLoading(false);
   }
 
