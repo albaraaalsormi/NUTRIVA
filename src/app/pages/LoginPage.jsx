@@ -119,32 +119,54 @@ export default function LoginPage() {
     }
     setErrors({});
     setLoading(true);
-    const { data, error } = await signUp(email, password, name);
+    const normalizedEmail = email.trim();
+    const normalizedName = name.trim();
+    const { data, error } = await signUp(
+      normalizedEmail,
+      password,
+      normalizedName,
+    );
     if (error) {
-      setErrors({ email: error.message });
-    } else {
-      const userId = data?.user?.id || data?.session?.user?.id;
-      if (userId) {
-        await supabase.from("profiles").upsert(
-          {
-            id: userId,
-            full_name: name.trim(),
-            email: email.trim(),
-            phone: "",
-            onboarding_completed: false,
-          },
-          { onConflict: "id" },
-        );
+      let message = error.message;
+      if (
+        message?.includes("rate limit") ||
+        message?.includes("Email rate limit exceeded")
+      ) {
+        message =
+          "تم إرسال البريد الإلكتروني عدة مرات. انتظر دقيقة ثم حاول تسجيل الدخول أو تحقق من بريدك الإلكتروني.";
+      } else if (
+        message?.includes("already registered") ||
+        message?.includes("already exists")
+      ) {
+        message =
+          "هذا البريد الإلكتروني مستخدم بالفعل. الرجاء الانتقال إلى تسجيل الدخول بدلاً من إنشاء حساب جديد.";
       }
-      setUserProfile({
-        ...userProfile,
-        name: name.trim(),
-        email: email.trim(),
-      });
-      setIsLoggedIn(true);
-      setOnboardingComplete(false);
-      setCurrentPage("onboarding");
+      setErrors({ email: message });
+      setLoading(false);
+      return;
     }
+
+    const userId = data?.user?.id || data?.session?.user?.id;
+    if (userId) {
+      await supabase.from("profiles").upsert(
+        {
+          id: userId,
+          full_name: normalizedName,
+          email: normalizedEmail,
+          phone: "",
+          onboarding_completed: false,
+        },
+        { onConflict: "id" },
+      );
+    }
+    setUserProfile({
+      ...userProfile,
+      name: normalizedName,
+      email: normalizedEmail,
+    });
+    setIsLoggedIn(true);
+    setOnboardingComplete(false);
+    setCurrentPage("onboarding");
     setLoading(false);
   }
 
