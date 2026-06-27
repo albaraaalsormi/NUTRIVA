@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "../api/supabase";
-import { useAuthStore } from "../store/authStore";
 
 export function useAuth() {
-  const { user, session, loading, setUser, setSession, setLoading } =
-    useAuthStore();
+  const [user, setUser] = useState(null);
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -25,11 +25,19 @@ export function useAuth() {
   }, []);
 
   const signIn = async (email, password) => {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
-    return { error };
+    return { data, error };
+  };
+
+  const signInWithGoogle = async () => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { scopes: "email profile" },
+    });
+    return { data, error };
   };
 
   const signUp = async (email, password, fullName) => {
@@ -41,7 +49,11 @@ export function useAuth() {
     return { data, error };
   };
 
-  const signOut = () => useAuthStore.getState().signOut();
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setSession(null);
+  };
 
-  return { user, session, loading, signIn, signUp, signOut };
+  return { user, session, loading, signIn, signInWithGoogle, signUp, signOut };
 }
