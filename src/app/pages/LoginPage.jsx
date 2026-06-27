@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, Leaf, User } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Leaf, User, Globe } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../../hooks/useAuth";
 import { supabase } from "../../api/supabase";
@@ -13,7 +13,7 @@ export default function LoginPage() {
     setUserProfile,
     userProfile,
   } = useApp();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signInWithGoogle, signUp } = useAuth();
 
   const [activeTab, setActiveTab] = useState("login");
   const [showPass, setShowPass] = useState(false);
@@ -121,6 +121,48 @@ export default function LoginPage() {
     setLoading(true);
     const normalizedEmail = email.trim();
     const normalizedName = name.trim();
+
+    const finishLogin = async (authData) => {
+      const userId = authData?.user?.id || authData?.session?.user?.id;
+      if (!userId) return false;
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+      if (profile) {
+        setUserProfile({
+          ...userProfile,
+          name: profile.full_name || userProfile.name,
+          email: profile.email || userProfile.email,
+          phone: profile.phone || userProfile.phone,
+          age: profile.age || userProfile.age,
+          weight: profile.weight || userProfile.weight,
+          height: profile.height || userProfile.height,
+          activityLevel: profile.activity_level || userProfile.activityLevel,
+          goal: profile.goal || userProfile.goal,
+          calories: profile.daily_calories || userProfile.calories,
+          protein: profile.daily_protein || userProfile.protein,
+          carbs: profile.daily_carbs || userProfile.carbs,
+          fats: profile.daily_fats || userProfile.fats,
+          allergies: profile.allergies || userProfile.allergies,
+          customAllergy: profile.custom_allergy || userProfile.customAllergy,
+          chronicDiseases: profile.chronic_diseases
+            ? profile.chronic_diseases.split("، ").filter(Boolean)
+            : userProfile.chronicDiseases,
+          favoriteFoods: profile.favorite_foods || userProfile.favoriteFoods,
+          onboardingCompleted:
+            profile.onboarding_completed ?? userProfile.onboardingCompleted,
+        });
+      }
+
+      setIsLoggedIn(true);
+      setOnboardingComplete(false);
+      setCurrentPage("onboarding");
+      return true;
+    };
+
     const { data, error } = await signUp(
       normalizedEmail,
       password,
@@ -128,25 +170,46 @@ export default function LoginPage() {
     );
     if (error) {
       let message = error.message;
-      if (
-        message?.includes("rate limit") ||
-        message?.includes("Email rate limit exceeded")
-      ) {
+      const lowerMessage = message?.toLowerCase() || "";
+      const shouldTryLogin =
+        lowerMessage.includes("already registered") ||
+        lowerMessage.includes("already exists") ||
+        lowerMessage.includes("email already") ||
+        lowerMessage.includes("user already") ||
+        lowerMessage.includes("duplicate") ||
+        lowerMessage.includes("used") ||
+        lowerMessage.includes("exists");
+
+      if (shouldTryLogin) {
+        const { data: loginData, error: loginError } = await signIn(
+          normalizedEmail,
+          password,
+        );
+        if (!loginError && (await finishLogin(loginData))) {
+          setLoading(false);
+          return;
+        }
         message =
-          "تم إرسال البريد الإلكتروني عدة مرات. انتظر دقيقة ثم حاول تسجيل الدخول أو تحقق من بريدك الإلكتروني.";
-      } else if (
-        message?.includes("already registered") ||
-        message?.includes("already exists")
-      ) {
-        message =
-          "هذا البريد الإلكتروني مستخدم بالفعل. الرجاء الانتقال إلى تسجيل الدخول بدلاً من إنشاء حساب جديد.";
+          "هذا البريد الإلكتروني مستخدم بالفعل. الرجاء استخدام تسجيل الدخول أو استعادة كلمة المرور إذا نسيتها.";
       }
+
       setErrors({ email: message });
       setLoading(false);
       return;
     }
 
-    const userId = data?.user?.id || data?.session?.user?.id;
+    let authData = data;
+    if (!authData?.session && authData?.user) {
+      const { data: loginData, error: loginError } = await signIn(
+        normalizedEmail,
+        password,
+      );
+      if (!loginError) {
+        authData = loginData;
+      }
+    }
+
+    const userId = authData?.user?.id || authData?.session?.user?.id;
     if (userId) {
       await supabase.from("profiles").upsert(
         {
@@ -159,6 +222,12 @@ export default function LoginPage() {
         { onConflict: "id" },
       );
     }
+
+    if (await finishLogin(authData)) {
+      setLoading(false);
+      return;
+    }
+
     setUserProfile({
       ...userProfile,
       name: normalizedName,
@@ -168,6 +237,18 @@ export default function LoginPage() {
     setOnboardingComplete(false);
     setCurrentPage("onboarding");
     setLoading(false);
+  }
+
+  async function handleGoogleSignIn() {
+    setErrors({});
+    setLoading(true);
+    const { error } = await signInWithGoogle();
+    if (error) {
+      setErrors({
+        email: error.message || "حدث خطأ أثناء تسجيل الدخول عبر Google",
+      });
+      setLoading(false);
+    }
   }
 
   function ErrorMsg({ field }) {
@@ -412,6 +493,24 @@ export default function LoginPage() {
               : activeTab === "login"
                 ? "دخول →"
                 : "إنشاء الحساب →"}
+          </motion.button>
+
+          <div className="flex items-center gap-3 mt-4 mb-2">
+            <span className="h-px flex-1 bg-white/10" />
+            <span className="text-gray-400 text-xs">أو</span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
+
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="w-full py-4 rounded-2xl mt-1 font-bold text-sm bg-[#111826] text-white border border-white/10 shadow-lg shadow-black/10"
+          >
+            <div className="flex items-center justify-center gap-2">
+              <Globe size={18} />
+              متابعة عبر Google
+            </div>
           </motion.button>
         </div>
       </motion.div>
